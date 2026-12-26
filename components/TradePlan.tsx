@@ -82,6 +82,15 @@ export function TradePlanSection({ data }: { data: AnalysisResponse }) {
         </div>
       </div>
 
+      <div className={`signal-bar ${plan.signal.action === "ПОКУПАТЬ" ? "buy" : plan.signal.action === "ПРОДАВАТЬ / ФИКСИРОВАТЬ" ? "sell" : "wait"}`}>
+        <div className="signal-bar-head">
+          <p className="eyebrow">Торговый сигнал и защита депозита</p>
+          <span className="signal-action">{plan.signal.action}</span>
+        </div>
+        <p className="signal-summary">{plan.signal.summary}</p>
+        <p className="signal-protection">{plan.signal.protection}</p>
+      </div>
+
       <div className="grid-2 scenario-grid">
         <ScenarioCard title="Сценарий: Покупка (Лонг)" scenario={plan.long} primary={longPrimary} tone="long" />
         <ScenarioCard

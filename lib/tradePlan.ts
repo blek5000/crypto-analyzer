@@ -8,6 +8,7 @@ import type {
   TradeLevelRow,
   TradePlan,
   TradeScenario,
+  TradeSignal,
 } from "./types";
 
 type PlanInput = {
@@ -255,80 +256,151 @@ function shortConfidence(input: PlanInput, trend: string | null): { confidence: 
   };
 }
 
+type IndexedMarker = ChartMarker & { index: number; score: number };
+
+function isSwing(candles: Candle[], index: number, side: "buy" | "sell", window: number): boolean {
+  for (let j = index - window; j <= index + window; j += 1) {
+    if (j < 0 || j >= candles.length || j === index) continue;
+    if (side === "buy" && candles[j].low <= candles[index].low) return false;
+    if (side === "sell" && candles[j].high >= candles[index].high) return false;
+  }
+  return true;
+}
+
+function throttleSide(markers: IndexedMarker[], minGap: number): IndexedMarker[] {
+  const kept: IndexedMarker[] = [];
+  for (const marker of markers) {
+    const prev = kept[kept.length - 1];
+    if (prev && marker.index - prev.index < minGap) {
+      if (marker.score > prev.score) kept[kept.length - 1] = marker;
+      continue;
+    }
+    kept.push(marker);
+  }
+  return kept;
+}
+
+function collectSide(
+  candles: Candle[],
+  visible: Set<number>,
+  rsiSeries: Array<number | null>,
+  emaSeries: Array<number | null>,
+  side: "buy" | "sell",
+  relaxed: boolean,
+): IndexedMarker[] {
+  const found: IndexedMarker[] = [];
+  const window = 3;
+  for (let i = 20; i < candles.length - 1; i += 1) {
+    const candle = candles[i];
+    if (!visible.has(candle.time) || !isSwing(candles, i, side, window)) continue;
+    const rsiNow = rsiSeries[i];
+    const rsiPrev = rsiSeries[i - 1];
+    const emaNow = emaSeries[i];
+    const emaPrev = emaSeries[i - 1];
+    const next = candles[i + 1];
+    if (!finite(rsiNow)) continue;
+
+    const rsiTurn =
+      side === "buy"
+        ? rsiNow <= (relaxed ? 50 : 44) || (finite(rsiPrev) && rsiPrev <= 42 && rsiNow > rsiPrev)
+        : rsiNow >= (relaxed ? 50 : 56) || (finite(rsiPrev) && rsiPrev >= 58 && rsiNow < rsiPrev);
+    const momentum =
+      finite(emaNow) &&
+      finite(emaPrev) &&
+      (side === "buy"
+        ? candles[i - 1].close <= emaPrev && candle.close >= emaNow
+        : candles[i - 1].close >= emaPrev && candle.close <= emaNow);
+    const confirmed =
+      side === "buy"
+        ? candle.close >= candle.open || next.close > candle.close || (finite(rsiPrev) && rsiNow > rsiPrev)
+        : candle.close <= candle.open || next.close < candle.close || (finite(rsiPrev) && rsiNow < rsiPrev);
+    if (!(rsiTurn || momentum) || !confirmed) continue;
+
+    const score =
+      side === "buy"
+        ? (50 - rsiNow) + (candle.close >= candle.open ? 4 : 0) + (momentum ? 3 : 0)
+        : (rsiNow - 50) + (candle.close <= candle.open ? 4 : 0) + (momentum ? 3 : 0);
+    found.push({
+      index: i,
+      score,
+      time: candle.time,
+      price: side === "buy" ? candle.low : candle.high,
+      side,
+      label: side === "buy" ? "Покупка" : "Продажа",
+    });
+  }
+  return throttleSide(found, relaxed ? 8 : 10);
+}
+
+function fallbackSide(
+  candles: Candle[],
+  visible: Set<number>,
+  rsiSeries: Array<number | null>,
+  side: "buy" | "sell",
+): IndexedMarker[] {
+  const found: IndexedMarker[] = [];
+  for (let i = 20; i < candles.length - 1; i += 1) {
+    const candle = candles[i];
+    if (!visible.has(candle.time) || !isSwing(candles, i, side, 2)) continue;
+    const rsiNow = rsiSeries[i] ?? 50;
+    const score = side === "buy" ? 50 - rsiNow : rsiNow - 50;
+    found.push({
+      index: i,
+      score,
+      time: candle.time,
+      price: side === "buy" ? candle.low : candle.high,
+      side,
+      label: side === "buy" ? "Покупка" : "Продажа",
+    });
+  }
+  found.sort((a, b) => b.score - a.score || b.index - a.index);
+  return throttleSide(
+    found.slice(0, 6).sort((a, b) => a.index - b.index),
+    8,
+  );
+}
+
+function balanceMarkers(buys: IndexedMarker[], sells: IndexedMarker[], limit = 8): ChartMarker[] {
+  const selected: IndexedMarker[] = [];
+  const buyTarget = Math.min(buys.length, Math.max(2, Math.ceil(limit / 2)));
+  const sellTarget = Math.min(sells.length, Math.max(2, Math.floor(limit / 2)));
+  const recentBuys = buys.slice(-buyTarget);
+  const recentSells = sells.slice(-sellTarget);
+  selected.push(...recentBuys, ...recentSells);
+  selected.sort((a, b) => a.time - b.time);
+
+  const leftover = [...buys, ...sells]
+    .filter((marker) => !selected.some((item) => item.time === marker.time && item.side === marker.side))
+    .sort((a, b) => a.time - b.time);
+  for (const marker of leftover) {
+    if (selected.length >= limit) break;
+    selected.push(marker);
+  }
+  selected.sort((a, b) => a.time - b.time);
+  while (selected.length > limit) {
+    const buyCount = selected.filter((item) => item.side === "buy").length;
+    const sellCount = selected.filter((item) => item.side === "sell").length;
+    const dropSide = buyCount > sellCount ? "buy" : sellCount > buyCount ? "sell" : selected[0].side;
+    const dropIndex = selected.findIndex((item) => item.side === dropSide);
+    selected.splice(dropIndex, 1);
+  }
+  return selected.map(({ index: _index, score: _score, ...marker }) => marker);
+}
+
 function buildMarkers(candles: Candle[], chartTimes: number[]): ChartMarker[] {
   if (candles.length < 30) return [];
   const closes = candles.map((candle) => candle.close);
   const rsiSeries = rsi(closes, 14);
   const emaSeries = ema(closes, 20);
   const visible = new Set(chartTimes);
-  const window = 3;
 
-  const collect = (strict: boolean): ChartMarker[] => {
-    const found: Array<ChartMarker & { index: number }> = [];
-    for (let i = 20; i < candles.length - 1; i += 1) {
-      const candle = candles[i];
-      if (!visible.has(candle.time)) continue;
-      let swingLow = true;
-      let swingHigh = true;
-      for (let j = i - window; j <= i + window; j += 1) {
-        if (j < 0 || j >= candles.length || j === i) continue;
-        if (candles[j].low <= candle.low) swingLow = false;
-        if (candles[j].high >= candle.high) swingHigh = false;
-      }
-      const rsiNow = rsiSeries[i];
-      const rsiPrev = rsiSeries[i - 1];
-      const emaNow = emaSeries[i];
-      const bullish = candle.close >= candle.open;
-      const bearish = candle.close <= candle.open;
-      const buyRsi = finite(rsiNow) && (strict ? rsiNow <= 38 || (finite(rsiPrev) && rsiPrev < 35 && rsiNow > rsiPrev) : rsiNow <= 45);
-      const sellRsi = finite(rsiNow) && (strict ? rsiNow >= 62 || (finite(rsiPrev) && rsiPrev > 65 && rsiNow < rsiPrev) : rsiNow >= 55);
-      const buyEma = !finite(emaNow) || candle.close >= emaNow || bullish;
-      const sellEma = !finite(emaNow) || candle.close <= emaNow || bearish;
-      if (swingLow && buyRsi && buyEma && bullish) {
-        found.push({ index: i, time: candle.time, price: candle.low, side: "buy", label: "Покупка" });
-      } else if (swingHigh && sellRsi && sellEma && bearish) {
-        found.push({ index: i, time: candle.time, price: candle.high, side: "sell", label: "Продажа" });
-      }
-    }
-    const minGap = strict ? 8 : 5;
-    const throttled: Array<ChartMarker & { index: number }> = [];
-    for (const marker of found) {
-      const prev = throttled[throttled.length - 1];
-      if (prev && marker.index - prev.index < minGap) {
-        if (marker.side === prev.side) continue;
-        throttled[throttled.length - 1] = marker;
-        continue;
-      }
-      throttled.push(marker);
-    }
-    return throttled.slice(-8).map(({ index: _index, ...marker }) => marker);
-  };
-
-  let markers = collect(true);
-  if (markers.length < 4) markers = collect(false);
-  if (markers.length < 4) {
-    const fallback: ChartMarker[] = [];
-    for (let i = 20; i < candles.length - 1; i += 1) {
-      const candle = candles[i];
-      if (!visible.has(candle.time)) continue;
-      const rsiNow = rsiSeries[i];
-      const emaNow = emaSeries[i];
-      const emaPrev = emaSeries[i - 1];
-      if (!finite(rsiNow) || !finite(emaNow) || !finite(emaPrev)) continue;
-      const crossedUp = candles[i - 1].close < emaPrev && candle.close >= emaNow && rsiNow < 55;
-      const crossedDown = candles[i - 1].close > emaPrev && candle.close <= emaNow && rsiNow > 45;
-      if (crossedUp) fallback.push({ time: candle.time, price: candle.low, side: "buy", label: "Покупка" });
-      if (crossedDown) fallback.push({ time: candle.time, price: candle.high, side: "sell", label: "Продажа" });
-    }
-    const merged = [...markers];
-    for (const marker of fallback) {
-      if (merged.some((item) => item.time === marker.time)) continue;
-      merged.push(marker);
-    }
-    merged.sort((a, b) => a.time - b.time);
-    markers = merged.slice(-8);
-  }
-  return markers;
+  let buys = collectSide(candles, visible, rsiSeries, emaSeries, "buy", false);
+  let sells = collectSide(candles, visible, rsiSeries, emaSeries, "sell", false);
+  if (buys.length < 2) buys = collectSide(candles, visible, rsiSeries, emaSeries, "buy", true);
+  if (sells.length < 2) sells = collectSide(candles, visible, rsiSeries, emaSeries, "sell", true);
+  if (buys.length < 1) buys = fallbackSide(candles, visible, rsiSeries, "buy");
+  if (sells.length < 1) sells = fallbackSide(candles, visible, rsiSeries, "sell");
+  return balanceMarkers(buys, sells, 8);
 }
 
 function scenarioRr(entry: number, stop: number, target: number): number {
@@ -518,13 +590,70 @@ export function buildTradePlan(input: PlanInput): TradePlan | null {
     },
   ];
 
+  const primaryDirection = primaryFromScore(input.verdictScore);
   return {
-    primaryDirection: primaryFromScore(input.verdictScore),
+    primaryDirection,
     atr14: roundPrice(atrValue, price),
     long,
     short,
+    signal: buildSignal({
+      price,
+      atrValue,
+      long,
+      short,
+      rsi: technical.rsi14,
+      trend: technical.trend,
+      primaryDirection,
+    }),
     levelsTable,
     chartMarkers: buildMarkers(candles, input.chartTimes),
+  };
+}
+
+function buildSignal(input: {
+  price: number;
+  atrValue: number;
+  long: TradeScenario;
+  short: TradeScenario;
+  rsi: number | null;
+  trend: string | null;
+  primaryDirection: PrimaryDirection;
+}): TradeSignal {
+  const { price, atrValue, long, short, rsi, trend, primaryDirection } = input;
+  const entry = mid(long.entryZone);
+  const riskPct = ((long.stopLoss - entry) / entry) * 100;
+  const nearBuy = price <= long.entryZone[1] + atrValue * 0.15 && price >= long.stopLoss;
+  const extended = price > long.entryZone[1] + atrValue * 0.45;
+  const atResistance = price >= short.entryZone[0] - atrValue * 0.12;
+  const overbought = finite(rsi) && rsi >= 68;
+  const oversold = finite(rsi) && rsi <= 32;
+  const bullish = primaryDirection === "long" || trend === "Восходящий" || oversold;
+  const bearishBreak = price < long.entryZone[0] && (primaryDirection === "short" || trend === "Нисходящий");
+  const rrOk = long.riskRewardTp1 >= 1.5;
+
+  let action: TradeSignal["action"] = "ЖДАТЬ ОТКАТА К ПОКУПКЕ";
+  if (bearishBreak || ((atResistance || overbought) && !nearBuy) || (primaryDirection === "short" && atResistance)) {
+    action = "ПРОДАВАТЬ / ФИКСИРОВАТЬ";
+  } else if (nearBuy && rrOk && bullish && !overbought && !extended) {
+    action = "ПОКУПАТЬ";
+  }
+
+  const summary =
+    `Где покупать: ${formatLevel(long.entryZone[0], price)} — ${formatLevel(long.entryZone[1], price)}. ` +
+    `Когда продавать: TP1 ${formatLevel(long.tp1, price)} / TP2 ${formatLevel(long.tp2, price)}. ` +
+    `Где стоп-лосс: ${formatLevel(long.stopLoss, price)}.`;
+  const riskText = Math.abs(riskPct).toLocaleString("ru-RU", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const protection = `Риск до стопа: −${riskText}% • Рекомендуемый риск на сделку: не более 1–2% депозита`;
+
+  return {
+    action,
+    buyZone: long.entryZone,
+    sellTp1: long.tp1,
+    sellTp2: long.tp2,
+    stopLoss: long.stopLoss,
+    riskPct: Number(riskPct.toFixed(2)),
+    summary,
+    protection,
   };
 }
 

@@ -64,11 +64,25 @@ export type ChartMarker = {
   label: "Покупка" | "Продажа";
 };
 
+export type TradeSignalAction = "ПОКУПАТЬ" | "ЖДАТЬ ОТКАТА К ПОКУПКЕ" | "ПРОДАВАТЬ / ФИКСИРОВАТЬ";
+
+export type TradeSignal = {
+  action: TradeSignalAction;
+  buyZone: [number, number];
+  sellTp1: number;
+  sellTp2: number;
+  stopLoss: number;
+  riskPct: number;
+  summary: string;
+  protection: string;
+};
+
 export type TradePlan = {
   primaryDirection: PrimaryDirection;
   atr14: number;
   long: TradeScenario;
   short: TradeScenario;
+  signal: TradeSignal;
   levelsTable: TradeLevelRow[];
   chartMarkers: ChartMarker[];
 };

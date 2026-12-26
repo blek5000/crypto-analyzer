@@ -54,7 +54,10 @@ export function PriceChart({ chart, levels, tradePlan, showTradeLevels }: Props)
         horzLines: { color: "rgba(255,255,255,0.04)" },
       },
       crosshair: { mode: CrosshairMode.Normal },
-      rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
+      rightPriceScale: {
+        borderColor: "rgba(255,255,255,0.08)",
+        scaleMargins: { top: 0.14, bottom: 0.16 },
+      },
       timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true, secondsVisible: false },
     });
 
@@ -101,19 +104,18 @@ export function PriceChart({ chart, levels, tradePlan, showTradeLevels }: Props)
     if (showTradeLevels && tradePlan) {
       const primary = tradePlan.primaryDirection === "short" ? tradePlan.short : tradePlan.long;
       const buyPrice = (tradePlan.long.entryZone[0] + tradePlan.long.entryZone[1]) / 2;
-      const sellPrice =
-        tradePlan.primaryDirection === "short"
-          ? (tradePlan.short.entryZone[0] + tradePlan.short.entryZone[1]) / 2
-          : primary.tp1;
+      const sellPrice = (tradePlan.short.entryZone[0] + tradePlan.short.entryZone[1]) / 2;
+      const takeProfit = tradePlan.primaryDirection === "short" ? tradePlan.short.tp1 : tradePlan.long.tp1;
       const lines: Array<{ price: number; color: string; title: string; style: number; width: 1 | 2 }> = [
         { price: buyPrice, color: "#3dd68c", title: "Покупка", style: 0, width: 2 },
-        { price: sellPrice, color: "#f5b942", title: "Продажа/TP1", style: 0, width: 2 },
+        { price: sellPrice, color: "#f5b942", title: "Продажа", style: 0, width: 2 },
+        { price: takeProfit, color: "#fb7185", title: "Продажа/TP", style: 0, width: 1 },
         { price: primary.tp2, color: "#fb7185", title: "TP2", style: 0, width: 1 },
         { price: primary.stopLoss, color: "#e11d48", title: "Стоп-лосс", style: 2, width: 2 },
       ];
 
-      for (const line of lines) {
-        if (!farEnough(line.price, drawn, lastClose) && drawn.length) continue;
+      for (const [index, line] of lines.entries()) {
+        if (index > 1 && !farEnough(line.price, drawn, lastClose) && drawn.length) continue;
         candles.createPriceLine({
           price: line.price,
           color: line.color,
@@ -130,7 +132,8 @@ export function PriceChart({ chart, levels, tradePlan, showTradeLevels }: Props)
         position: marker.side === "buy" ? "belowBar" : "aboveBar",
         color: marker.side === "buy" ? "#3dd68c" : "#ff6b7a",
         shape: marker.side === "buy" ? "arrowUp" : "arrowDown",
-        text: "",
+        text: marker.side === "buy" ? "▲ Покупка" : "▼ Продажа",
+        size: 2,
       }));
       candles.setMarkers(markers);
     } else {
