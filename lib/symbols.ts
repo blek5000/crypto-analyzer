@@ -8,6 +8,7 @@ export const KNOWN_ASSETS: Record<
   ETH: { ticker: "ETH", geckoId: "ethereum", paprikaId: "eth-ethereum", name: "Ethereum" },
   SOL: { ticker: "SOL", geckoId: "solana", paprikaId: "sol-solana", name: "Solana" },
   NOT: { ticker: "NOT", geckoId: "notcoin", paprikaId: "not-notcoin", name: "Notcoin" },
+  STRK: { ticker: "STRK", geckoId: "starknet", paprikaId: "strk-starknet", name: "Starknet" },
   GRAM: {
     ticker: "GRAM",
     geckoId: "the-open-network",

@@ -15,7 +15,7 @@ import {
 } from "@/lib/format";
 import type { AnalysisResponse, Timeframe } from "@/lib/types";
 
-const QUICK = ["BTC", "ETH", "SOL", "NOT", "GRAM"];
+const QUICK = ["BTC", "ETH", "SOL", "NOT", "GRAM", "STRK"];
 const TIMEFRAMES: Timeframe[] = ["15m", "1h", "4h", "1d"];
 const WATCH_KEY = "crypto-analyzer-watchlist";
 
