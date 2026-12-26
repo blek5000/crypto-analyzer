@@ -7,6 +7,7 @@ import {
   createChart,
   type IChartApi,
   type ISeriesApi,
+  type SeriesMarker,
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { AnalysisResponse } from "@/lib/types";
@@ -14,6 +15,8 @@ import type { AnalysisResponse } from "@/lib/types";
 type Props = {
   chart: AnalysisResponse["chart"];
   levels: AnalysisResponse["technical"]["levels"];
+  tradePlan: AnalysisResponse["tradePlan"];
+  showTradeLevels: boolean;
 };
 
 function lineData(times: number[], values: Array<number | null>) {
@@ -26,7 +29,12 @@ function lineData(times: number[], values: Array<number | null>) {
   return points;
 }
 
-export function PriceChart({ chart, levels }: Props) {
+function farEnough(price: number, others: number[], ref: number): boolean {
+  const threshold = Math.max(ref * 0.0018, Math.abs(ref) * 0.0018);
+  return others.every((other) => Math.abs(price - other) > threshold);
+}
+
+export function PriceChart({ chart, levels, tradePlan, showTradeLevels }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -56,6 +64,8 @@ export function PriceChart({ chart, levels }: Props) {
       borderVisible: false,
       wickUpColor: "#3dd68c",
       wickDownColor: "#ff6b7a",
+      lastValueVisible: !(showTradeLevels && tradePlan),
+      priceLineVisible: !(showTradeLevels && tradePlan),
     });
     candles.setData(
       chart.candles.map((candle) => ({
@@ -85,19 +95,58 @@ export function PriceChart({ chart, levels }: Props) {
       series.setData(lineData(times, overlay.values));
     }
 
-    const chartLevels = levels.filter((level) => level.label === "Поддержка" || level.label === "Сопротивление");
-    for (const level of chartLevels) {
-      candles.createPriceLine({
-        price: level.price,
-        color: level.kind === "support" ? "#3dd68c" : "#ff6b7a",
-        lineWidth: 1,
-        lineStyle: 2,
-        axisLabelVisible: true,
-        title: level.kind === "support" ? "Подд." : "Сопр.",
-      });
+    const lastClose = chart.candles[chart.candles.length - 1]?.close ?? 1;
+    const drawn: number[] = [];
+
+    if (showTradeLevels && tradePlan) {
+      const primary = tradePlan.primaryDirection === "short" ? tradePlan.short : tradePlan.long;
+      const buyPrice = (tradePlan.long.entryZone[0] + tradePlan.long.entryZone[1]) / 2;
+      const sellPrice =
+        tradePlan.primaryDirection === "short"
+          ? (tradePlan.short.entryZone[0] + tradePlan.short.entryZone[1]) / 2
+          : primary.tp1;
+      const lines: Array<{ price: number; color: string; title: string; style: number; width: 1 | 2 }> = [
+        { price: buyPrice, color: "#3dd68c", title: "Покупка", style: 0, width: 2 },
+        { price: sellPrice, color: "#f5b942", title: "Продажа/TP1", style: 0, width: 2 },
+        { price: primary.tp2, color: "#fb7185", title: "TP2", style: 0, width: 1 },
+        { price: primary.stopLoss, color: "#e11d48", title: "Стоп-лосс", style: 2, width: 2 },
+      ];
+
+      for (const line of lines) {
+        if (!farEnough(line.price, drawn, lastClose) && drawn.length) continue;
+        candles.createPriceLine({
+          price: line.price,
+          color: line.color,
+          lineWidth: line.width,
+          lineStyle: line.style,
+          axisLabelVisible: true,
+          title: line.title,
+        });
+        drawn.push(line.price);
+      }
+
+      const markers: SeriesMarker<UTCTimestamp>[] = tradePlan.chartMarkers.map((marker) => ({
+        time: marker.time as UTCTimestamp,
+        position: marker.side === "buy" ? "belowBar" : "aboveBar",
+        color: marker.side === "buy" ? "#3dd68c" : "#ff6b7a",
+        shape: marker.side === "buy" ? "arrowUp" : "arrowDown",
+        text: "",
+      }));
+      candles.setMarkers(markers);
+    } else {
+      const chartLevels = levels.filter((level) => level.label === "Поддержка" || level.label === "Сопротивление");
+      for (const level of chartLevels) {
+        candles.createPriceLine({
+          price: level.price,
+          color: level.kind === "support" ? "#3dd68c" : "#ff6b7a",
+          lineWidth: 1,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: level.kind === "support" ? "Подд." : "Сопр.",
+        });
+      }
     }
 
-    const lastClose = chart.candles[chart.candles.length - 1]?.close ?? 1;
     const precision = lastClose >= 1000 ? 2 : lastClose >= 1 ? 4 : lastClose >= 0.01 ? 6 : 8;
     candles.applyOptions({
       priceFormat: { type: "price", precision, minMove: Number((1 / 10 ** precision).toFixed(precision)) },
@@ -114,7 +163,7 @@ export function PriceChart({ chart, levels }: Props) {
       observer.disconnect();
       chartApi.remove();
     };
-  }, [chart, levels]);
+  }, [chart, levels, tradePlan, showTradeLevels]);
 
   if (!chart.candles.length) {
     return <div className="chart-empty">Нет данных для графика</div>;

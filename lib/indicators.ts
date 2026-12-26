@@ -76,6 +76,30 @@ export function macd(values: number[]): {
   return { macd: macdLine, signal, hist };
 }
 
+export function atr(candles: Candle[], period = 14): Array<number | null> {
+  const out: Array<number | null> = Array(candles.length).fill(null);
+  if (candles.length <= period || period <= 0) return out;
+  const ranges: number[] = [];
+  for (let i = 0; i < candles.length; i += 1) {
+    const candle = candles[i];
+    if (i === 0) {
+      ranges.push(candle.high - candle.low);
+      continue;
+    }
+    const prevClose = candles[i - 1].close;
+    ranges.push(Math.max(candle.high - candle.low, Math.abs(candle.high - prevClose), Math.abs(candle.low - prevClose)));
+  }
+  let prev = 0;
+  for (let i = 1; i <= period; i += 1) prev += ranges[i];
+  prev /= period;
+  out[period] = prev;
+  for (let i = period + 1; i < candles.length; i += 1) {
+    prev = (prev * (period - 1) + ranges[i]) / period;
+    out[i] = prev;
+  }
+  return out;
+}
+
 export function lastNumber(values: Array<number | null>): number | null {
   for (let i = values.length - 1; i >= 0; i -= 1) {
     if (values[i] != null) return values[i];

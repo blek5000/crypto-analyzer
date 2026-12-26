@@ -29,6 +29,50 @@ export type FundingPoint = {
   time: number;
 };
 
+export type SignalStrength = "Высокая" | "Средняя" | "Низкая";
+export type TradeSide = "buy" | "sell" | "stop";
+export type PrimaryDirection = "long" | "short" | "neutral";
+
+export type TradeScenario = {
+  entryZone: [number, number];
+  stopLoss: number;
+  tp1: number;
+  tp2: number;
+  riskReward: string;
+  riskRewardTp1: number;
+  riskRewardTp2: number;
+  confidence: SignalStrength;
+  reason: string;
+};
+
+export type TradeLevelRow = {
+  action: string;
+  side: TradeSide;
+  priceMin: number;
+  priceMax: number;
+  distancePct: number;
+  stopOrTarget: string;
+  riskReward: string;
+  strength: SignalStrength;
+  reason: string;
+};
+
+export type ChartMarker = {
+  time: number;
+  price: number;
+  side: "buy" | "sell";
+  label: "Покупка" | "Продажа";
+};
+
+export type TradePlan = {
+  primaryDirection: PrimaryDirection;
+  atr14: number;
+  long: TradeScenario;
+  short: TradeScenario;
+  levelsTable: TradeLevelRow[];
+  chartMarkers: ChartMarker[];
+};
+
 export type AnalysisResponse = {
   ok: true;
   query: {
@@ -85,6 +129,7 @@ export type AnalysisResponse = {
     sma200: Array<number | null>;
     ema20: Array<number | null>;
   };
+  tradePlan: TradePlan | null;
   derivatives: {
     available: boolean;
     exchange: string | null;

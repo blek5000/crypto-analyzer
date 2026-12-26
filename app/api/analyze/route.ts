@@ -36,7 +36,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const ticker = url.searchParams.get("ticker") ?? "";
-  const timeframe = url.searchParams.get("timeframe") ?? "1h";
+  const timeframe = url.searchParams.get("timeframe") ?? url.searchParams.get("tf") ?? "1h";
   if (ticker.length > 24 || timeframe.length > 8) {
     return NextResponse.json({ ok: false, error: "Некорректный запрос." }, { status: 400 });
   }

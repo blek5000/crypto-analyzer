@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PriceChart } from "@/components/PriceChart";
+import { TradePlanSection } from "@/components/TradePlan";
 import {
   formatFunding,
   formatMacd,
@@ -51,6 +52,7 @@ export function AnalyzerApp() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [showTradeLevels, setShowTradeLevels] = useState(true);
 
   useEffect(() => {
     try {
@@ -255,21 +257,49 @@ export function AnalyzerApp() {
 
           <section className="card">
             <div className="section-head">
-              <h2>График цены</h2>
-              <p className="muted">
-                Свечи {data.sources.candles ?? "нет источника"} · SMA20, SMA50, SMA200, EMA20 · поддержка и сопротивление
-              </p>
+              <div>
+                <h2>График цены</h2>
+                <p className="muted">
+                  Свечи {data.sources.candles ?? "нет источника"} · SMA20, SMA50, SMA200, EMA20 · точки покупки и продажи
+                </p>
+              </div>
+              <button
+                type="button"
+                className={showTradeLevels ? "chip active" : "chip"}
+                onClick={() => setShowTradeLevels((value) => !value)}
+              >
+                Уровни и точки на графике
+              </button>
             </div>
             <div className="legend">
               <span className="lg sma20">SMA20</span>
               <span className="lg sma50">SMA50</span>
               <span className="lg sma200">SMA200</span>
               <span className="lg ema20">EMA20</span>
-              <span className="lg support">Поддержка</span>
-              <span className="lg resistance">Сопротивление</span>
+              {showTradeLevels ? (
+                <>
+                  <span className="lg support">Покупка</span>
+                  <span className="lg resistance">Продажа / TP</span>
+                  <span className="lg stop">Стоп-лосс</span>
+                  <span className="lg buy-marker">▲ Покупка</span>
+                  <span className="lg sell-marker">▼ Продажа</span>
+                </>
+              ) : (
+                <>
+                  <span className="lg support">Поддержка</span>
+                  <span className="lg resistance">Сопротивление</span>
+                </>
+              )}
             </div>
-            <PriceChart chart={data.chart} levels={data.technical.levels} />
+            <PriceChart
+              chart={data.chart}
+              levels={data.technical.levels}
+              tradePlan={data.tradePlan}
+              showTradeLevels={showTradeLevels}
+            />
           </section>
+
+          <TradePlanSection data={data} />
 
           <section className="grid-2">
             <article className="card">

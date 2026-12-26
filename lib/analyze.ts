@@ -1,6 +1,7 @@
 import { loadCandles, loadDailyCandles, loadDerivatives, loadSpotQuote } from "./exchanges";
 import { loadBitcoinMarket, loadFundamentals, loadTvl, resolveAsset } from "./fundamentals";
 import { detectLevels, ema, lastNumber, macd, rsi, sma, trendLabel } from "./indicators";
+import { buildTradePlan } from "./tradePlan";
 import { loadNews } from "./news";
 import { loadFearGreed } from "./sentiment";
 import { originalAlias, normalizeTicker, TIMEFRAMES } from "./symbols";
@@ -189,6 +190,19 @@ export async function analyzeMarket(rawTicker: string, rawTimeframe: string): Pr
     overview,
   });
 
+  const tradePlan =
+    price != null
+      ? buildTradePlan({
+          price,
+          candles,
+          chartTimes: chart.candles.map((candle) => candle.time),
+          technical,
+          derivatives: derivativesView,
+          context,
+          verdictScore: verdict.score,
+        })
+      : null;
+
   return {
     ok: true,
     query: {
@@ -205,6 +219,7 @@ export async function analyzeMarket(rawTicker: string, rawTimeframe: string): Pr
     overview,
     technical,
     chart,
+    tradePlan,
     derivatives: derivativesView,
     context,
     news: {
