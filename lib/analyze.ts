@@ -1,6 +1,7 @@
 import { loadCandles, loadDailyCandles, loadDerivatives, loadSpotQuote } from "./exchanges";
 import { loadBitcoinMarket, loadFundamentals, loadTvl, resolveAsset } from "./fundamentals";
 import { detectLevels, ema, lastNumber, macd, rsi, sma, trendLabel } from "./indicators";
+import { buildSpotSignals } from "./spotSignals";
 import { buildTradePlan } from "./tradePlan";
 import { loadNews } from "./news";
 import { loadFearGreed } from "./sentiment";
@@ -203,6 +204,15 @@ export async function analyzeMarket(rawTicker: string, rawTimeframe: string): Pr
         })
       : null;
 
+  const spotSignals =
+    price != null
+      ? buildSpotSignals({
+          price,
+          candles,
+          technical,
+        })
+      : null;
+
   return {
     ok: true,
     query: {
@@ -220,6 +230,7 @@ export async function analyzeMarket(rawTicker: string, rawTimeframe: string): Pr
     technical,
     chart,
     tradePlan,
+    spotSignals,
     derivatives: derivativesView,
     context,
     news: {

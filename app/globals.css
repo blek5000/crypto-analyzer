@@ -291,7 +291,8 @@ button.ghost, .chip {
 }
 .side-badge.buy { background: rgba(61, 214, 140, 0.16); color: var(--green); }
 .side-badge.sell { background: rgba(245, 185, 66, 0.16); color: var(--amber); }
-.side-badge.stop { background: rgba(255, 107, 122, 0.16); color: var(--red); }
+.side-badge.stop, .side-badge.exit { background: rgba(255, 107, 122, 0.16); color: var(--red); }
+.spot-summary { margin: 0; font-size: 15px; line-height: 1.45; }
 .trade-footer { margin-top: 4px; }
 
 .interpret { margin: 12px 0 0; }

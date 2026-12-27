@@ -134,6 +134,44 @@ export function TradePlanSection({ data }: { data: AnalysisResponse }) {
           </tbody>
         </table>
       </div>
+      {data.spotSignals && data.spotSignals.rows.length > 0 && (
+        <>
+          <h3 className="table-title">Спотовые сигналы: покупка и продажа</h3>
+          <p className="spot-summary">{data.spotSignals.summary}</p>
+          <div className="table-wrap">
+            <table className="levels-table">
+              <thead>
+                <tr>
+                  <th>Действие</th>
+                  <th>Цена / Зона</th>
+                  <th>От текущей</th>
+                  <th>Доля</th>
+                  <th>Статус</th>
+                  <th>Сила</th>
+                  <th>Обоснование</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.spotSignals.rows.map((row) => (
+                  <tr key={row.action}>
+                    <td>
+                      <span className={`side-badge ${row.side}`}>{row.action}</span>
+                    </td>
+                    <td className="mono">{zoneLabel(row.priceMin, row.priceMax)}</td>
+                    <td className={`mono ${row.distancePct > 0 ? "tone-up" : row.distancePct < 0 ? "tone-down" : ""}`}>
+                      {formatPct(row.distancePct)}
+                    </td>
+                    <td>{row.share}</td>
+                    <td>{row.status}</td>
+                    <td>{row.strength}</td>
+                    <td className="reason-cell">{row.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       <p className="disclaimer trade-footer">
         Уровни рассчитываются автоматически по свечам, индикаторам и фьючерсным данным OKX. Не является финансовой
         рекомендацией.

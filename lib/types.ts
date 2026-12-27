@@ -87,6 +87,26 @@ export type TradePlan = {
   chartMarkers: ChartMarker[];
 };
 
+export type SpotSignalSide = "buy" | "sell" | "exit";
+export type SpotSignalStatus = "Активен сейчас" | "Ожидание" | "Пройден";
+
+export type SpotSignalRow = {
+  action: string;
+  side: SpotSignalSide;
+  priceMin: number;
+  priceMax: number;
+  distancePct: number;
+  share: string;
+  status: SpotSignalStatus;
+  strength: SignalStrength;
+  reason: string;
+};
+
+export type SpotSignals = {
+  summary: string;
+  rows: SpotSignalRow[];
+};
+
 export type AnalysisResponse = {
   ok: true;
   query: {
@@ -144,6 +164,7 @@ export type AnalysisResponse = {
     ema20: Array<number | null>;
   };
   tradePlan: TradePlan | null;
+  spotSignals: SpotSignals | null;
   derivatives: {
     available: boolean;
     exchange: string | null;
